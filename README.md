@@ -36,7 +36,8 @@ answering system.
 
 ## Dataset
 
-`dataset/student_questions.csv` contains 90 labeled questions:
+`dataset/student_questions.csv` is the frozen, original benchmark with 90
+labeled questions:
 
 | Topic | Questions |
 | --- | ---: |
@@ -45,9 +46,18 @@ answering system.
 | Aptitude | 30 |
 | **Total** | **90** |
 
-The dataset is a small, manually authored teaching example, not a representative
-sample of real student traffic. The generator validates the schema, labels,
-blank questions, and duplicate questions before writing the CSV.
+The benchmark is a small, manually authored teaching example, not a
+representative sample of real student traffic. Its fixed stratified split
+contains 72 source training examples and 18 held-out questions (six per topic).
+
+`dataset/training_questions.csv` is generated separately for model training.
+It contains the 72 examples from the benchmark's training split plus 60 new,
+varied questions (20 per topic), for 132 balanced training questions (44 per
+topic). The generator leaves the original benchmark unchanged and excludes all
+18 benchmark holdout questions from this training file. The supplementary
+evaluation questions are also kept out of training and parameter selection.
+Both datasets are validated for schema, labels, blank questions, and normalized
+duplicates.
 
 `dataset/supplementary_error_analysis.csv` is a separate, balanced set of 30
 additional questions (10 per topic). Its labels were assigned from each
@@ -57,14 +67,23 @@ to train or tune the classifier.
 
 ## Machine-learning workflow
 
-1. Load and validate the `question` and `topic` columns.
-2. Split questions and labels with an 80/20 split, `random_state=42`, and
-   `stratify=topic`.
-3. Fit one scikit-learn `Pipeline` on training data only:
-   - `TfidfVectorizer(lowercase=True, stop_words="english", ngram_range=(1, 2))`
-   - `LogisticRegression(max_iter=1000, random_state=42)`
-4. Evaluate the held-out questions, then save the fitted pipeline to
+1. Validate the original benchmark, augmented training set, and labels.
+2. Keep the original reproducible 80/20 stratified split fixed at
+   `random_state=42`: its 18 test questions remain completely outside training.
+3. Add 60 balanced, independently authored questions only to the 72 baseline
+   training rows. The resulting 132-row training set has 44 questions per
+   topic.
+4. Use five-fold stratified cross-validation on those 132 training examples to
+   select TF-IDF `ngram_range`/`min_df` and Logistic Regression regularization.
+   The TF-IDF vocabulary is fitted inside the pipeline on each fold, so no
+   validation or holdout text leaks into preprocessing.
+5. Refit the selected complete pipeline on all 132 training examples, evaluate
+   once on the unchanged 18-question benchmark holdout, and save it to
    `models/student_doubt_router.joblib`.
+
+The current cross-validation search selected unigrams, `min_df=1`, and
+regularization equivalent to `C=0.5` (the installed scikit-learn 1.10 API
+expresses this as `alpha=2.0`). Five-fold training-only macro F1 was 95.44%.
 
 The fitted vectorizer is inside the serialized pipeline. Therefore, prediction
 uses the same learned vocabulary and transformations as training.
@@ -128,19 +147,11 @@ dependencies from `requirements.txt`; keep the tracked model artifact at
 
 ## Evaluation results
 
-The current run used the full 90-row dataset and the fixed stratified split:
-72 training questions and 18 held-out questions (six per topic). The fresh
-training run reproduced the notebook's results:
-
-| Metric | Result |
-| --- | ---: |
-| Accuracy | 88.89% (16/18) |
-| Macro precision | 88.89% |
-| Macro recall | 88.89% |
-| Macro F1-score | 88.89% |
-
-The confusion matrix below uses the order **Aptitude, DSA, Python Basics** for
-both its rows (actual topic) and columns (predicted topic):
+The original 90-row model baseline remains recorded on its original fixed
+18-question holdout. Before augmentation, it scored 88.89% accuracy (16/18),
+with macro precision, recall, and F1 all at 88.89%. Its confusion matrix uses
+the order **Aptitude, DSA, Python Basics** for actual rows and predicted
+columns:
 
 | Actual / Predicted | Aptitude | DSA | Python Basics |
 | --- | ---: | ---: | ---: |
@@ -148,27 +159,93 @@ both its rows (actual topic) and columns (predicted topic):
 | DSA | 0 | 5 | 1 |
 | Python Basics | 0 | 1 | 5 |
 
-The diagonal values are correct predictions. The two off-diagonal values are
-the only mistakes in this 18-question test set.
+That baseline made two mistakes. The matrix and result above are retained as
+historical baseline evidence; they are not the current model's metrics.
 
-### Actual misclassifications
+### Retrained model on the unchanged holdout
+
+The augmented model was retrained and tested on the same 18 held-out questions.
+The holdout remains tiny (six questions per topic), so each prediction has a
+large effect on the percentages.
+
+| Metric | Original model baseline | Augmented model |
+| --- | ---: | ---: |
+| Accuracy | 88.89% (16/18) | 83.33% (15/18) |
+| Macro precision | 88.89% | 83.81% |
+| Macro recall | 88.89% | 83.33% |
+| Macro F1-score | 88.89% | 83.22% |
+
+Five-fold cross-validation on the augmented training set selected the model
+with macro F1 95.44%. This is a training-only estimate, not the held-out
+accuracy. On the fixed holdout, the augmented model scored lower than the old
+model; therefore the results do **not** establish an accuracy improvement on
+that test set.
+
+Current classification report:
+
+| Topic | Precision | Recall | F1-score | Support |
+| --- | ---: | ---: | ---: | ---: |
+| Python Basics | 0.80 | 0.67 | 0.73 | 6 |
+| DSA | 0.71 | 0.83 | 0.77 | 6 |
+| Aptitude | 1.00 | 1.00 | 1.00 | 6 |
+| **Macro average** | **0.84** | **0.83** | **0.83** | **18** |
+
+The current confusion matrix uses **Python Basics, DSA, Aptitude** for both
+actual rows and predicted columns:
+
+| Actual / Predicted | Python Basics | DSA | Aptitude |
+| --- | ---: | ---: | ---: |
+| Python Basics | 4 | 2 | 0 |
+| DSA | 1 | 5 | 0 |
+| Aptitude | 0 | 0 | 6 |
+
+### Actual current holdout misclassifications
 
 1. **“How do I add an element to a list?”** — actual: Python Basics; predicted:
-   DSA. The generic “list” and “element” wording overlaps with data-structure
-   vocabulary, while the question does not explicitly mention Python.
+   DSA. Only `add` and `list` were in the fitted TF-IDF vocabulary; their
+   combined class scores narrowly favored DSA (0.3500 vs. 0.3445 for Python
+   Basics). The question does not explicitly identify Python.
 2. **“What is the difference between BFS and DFS?”** — actual: DSA; predicted:
-   Python Basics. This short acronym-heavy question has little descriptive
-   context for the TF-IDF model to use.
+   Python Basics. The only recognized feature was `difference`; neither acronym
+   appeared in the fitted vocabulary because this held-out question was
+   excluded from training.
+3. **“How does the while loop work?”** — actual: Python Basics; predicted:
+   DSA. The vectorizer removed `while` as an English stop word, leaving the
+   generic features `does`, `loop`, and `work`; their learned weights narrowly
+   favored DSA.
 
-These are the two errors in the original held-out evaluation. The original
-dataset, split, model artifact, and metrics remain unchanged.
+These are observed model outputs; the explanations describe the vocabulary and
+class scores, not causal guarantees.
 
 ### Supplementary error analysis
 
-The supplementary questions were evaluated **separately** against the existing
-saved pipeline. No model fitting, tuning, or artifact saving is performed by
-this evaluation. These results do not replace or combine with the original
-held-out metrics.
+The supplementary questions were evaluated **separately** against both model
+artifacts. Their CSV and labels remain unchanged, and the evaluation function
+does not fit or save a model. The previously recorded result (27/30, 90.00%)
+is preserved as the original model's historical supplementary baseline.
+
+| Model artifact | Correct | Incorrect | Accuracy |
+| --- | ---: | ---: | ---: |
+| Original model (historical) | 27/30 | 3 | 90.00% |
+| Augmented model (current) | 28/30 | 2 | 93.33% |
+
+The current model's two real supplementary errors are:
+
+| Question | Actual topic | Predicted topic |
+| --- | --- | --- |
+| How can I read a large text file one line at a time? | Python Basics | DSA |
+| How do I find the first position of a value in a sorted collection? | DSA | Aptitude |
+
+Historical original-model supplementary confusion matrix (before retraining),
+ordered **Python Basics, DSA, Aptitude** on both axes:
+
+| Actual / Predicted | Python Basics | DSA | Aptitude |
+| --- | ---: | ---: | ---: |
+| Python Basics | 9 | 1 | 0 |
+| DSA | 0 | 8 | 2 |
+| Aptitude | 0 | 0 | 10 |
+
+Historical original-model supplementary metrics:
 
 | Metric | Supplementary result |
 | --- | ---: |
@@ -177,15 +254,7 @@ held-out metrics.
 | Incorrect | 3 |
 | Accuracy | 90.00% |
 
-Confusion matrix order for both axes: **Python Basics, DSA, Aptitude**.
-
-| Actual / Predicted | Python Basics | DSA | Aptitude |
-| --- | ---: | ---: | ---: |
-| Python Basics | 9 | 1 | 0 |
-| DSA | 0 | 8 | 2 |
-| Aptitude | 0 | 0 | 10 |
-
-The three actual supplementary errors are:
+The three actual errors from the original model's historical supplementary run were:
 
 | Question | Actual topic | Predicted topic | Likely explanation |
 | --- | --- | --- | --- |
@@ -195,7 +264,8 @@ The three actual supplementary errors are:
 
 The supplementary prompts are independently labeled for this evaluation but
 were authored for the assignment; they are not a second-annotator study or
-evidence from real student traffic.
+evidence from real student traffic. The current model's scores are also a small
+author-created evaluation and should not be read as production performance.
 
 ## Project structure
 
@@ -207,7 +277,8 @@ student-doubt-router/
 ├── requirements.txt
 ├── dataset/
 │   ├── student_questions.csv
-│   └── supplementary_error_analysis.csv
+│   ├── supplementary_error_analysis.csv
+│   └── training_questions.csv
 ├── models/
 │   └── student_doubt_router.joblib
 ├── notebooks/
@@ -224,18 +295,18 @@ student-doubt-router/
 
 ## Limitations and future improvements
 
-- Ninety short, manually authored examples are not enough to establish
-  production performance; the held-out set has only six questions per class.
+- The 132 training examples are manually authored; the held-out set still has
+  only six questions per class, so its score has high sampling uncertainty.
 - The supplementary set is small and author-created; it should not be treated
   as a representative real-world test set.
 - Questions that combine topics or use unseen terminology may be routed
   incorrectly. There is no out-of-scope/uncertainty response.
-- A single split gives a limited estimate of generalization. A larger,
-  independently collected and reviewed dataset with cross-validation would
-  provide a stronger evaluation.
-- Future work could add more varied student phrasing, test cross-validation,
-  calibrate confidence and abstention, and evaluate on a separate real-world
-  test set.
+- Five-fold cross-validation uses a small author-created dataset and does not
+  replace evaluation on a larger, independently collected and reviewed test
+  set.
+- Future work could collect and independently review more student phrasing,
+  repeat cross-validation on that larger dataset, calibrate confidence and
+  abstention, and evaluate on a real-world test set.
 
 ## GitHub repository
 

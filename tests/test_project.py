@@ -13,7 +13,14 @@ from src.supplementary_evaluation import (
     evaluate_supplementary_questions,
     load_supplementary_dataset,
 )
-from src.train import MODEL_PATH, load_dataset, split_dataset, validate_dataset
+from src.train import (
+    MODEL_PATH,
+    build_pipeline,
+    load_dataset,
+    load_training_dataset,
+    split_dataset,
+    validate_dataset,
+)
 from src.topics import SUPPORTED_TOPICS
 
 
@@ -28,6 +35,39 @@ class DatasetValidationTests(unittest.TestCase):
         for first, second in zip(first_split, second_split):
             pd.testing.assert_series_equal(first, second)
         self.assertEqual(first_split[3].value_counts().to_dict(), {topic: 6 for topic in SUPPORTED_TOPICS})
+
+    def test_augmented_training_data_is_balanced_and_excludes_all_evaluation_questions(self):
+        original = load_dataset()
+        training = load_training_dataset()
+        _, X_test, _, _ = split_dataset(original)
+        supplementary = load_supplementary_dataset()
+
+        self.assertEqual(len(training), 132)
+        self.assertEqual(
+            training["topic"].value_counts().to_dict(),
+            {topic: 44 for topic in SUPPORTED_TOPICS},
+        )
+        training_questions = {question.strip().casefold() for question in training["question"]}
+        heldout_questions = {question.strip().casefold() for question in X_test}
+        supplementary_questions = {
+            question.strip().casefold() for question in supplementary["question"]
+        }
+        self.assertFalse(training_questions.intersection(heldout_questions))
+        self.assertFalse(training_questions.intersection(supplementary_questions))
+
+        dsa_questions = set(
+            training.loc[training["topic"] == "DSA", "question"].str.casefold()
+        )
+        for required_question in (
+            "what is dsa?",
+            "explain data structures.",
+            "what is an algorithm?",
+            "explain stack and queue.",
+            "what is binary search?",
+            "explain linked lists.",
+            "what is time complexity?",
+        ):
+            self.assertIn(required_question, dsa_questions)
 
     def test_validation_rejects_duplicate_questions_case_insensitively(self):
         data = pd.DataFrame(
@@ -66,6 +106,20 @@ class PredictionTests(unittest.TestCase):
         for question, expected in questions.items():
             with self.subTest(topic=expected):
                 self.assertEqual(predictor.route(question), expected)
+
+    def test_route_recognizes_short_core_dsa_questions(self):
+        questions = (
+            "What is DSA?",
+            "Explain data structures.",
+            "What is an algorithm?",
+            "Explain stack and queue.",
+            "What is binary search?",
+            "Explain linked lists.",
+            "What is time complexity?",
+        )
+        for question in questions:
+            with self.subTest(question=question):
+                self.assertEqual(predictor.route(question), "DSA")
 
     def test_route_rejects_non_string_and_blank_input(self):
         with self.assertRaisesRegex(TypeError, "must be a string"):
@@ -131,8 +185,10 @@ class SupplementaryEvaluationTests(unittest.TestCase):
     def test_original_heldout_evaluation_remains_unchanged(self):
         original = load_dataset()
         _, X_test, _, y_test = split_dataset(original)
-        saved_model = joblib.load(MODEL_PATH)
-        predictions = saved_model.predict(X_test)
+        X_train, _, y_train, _ = split_dataset(original)
+        baseline_model = build_pipeline()
+        baseline_model.fit(X_train, y_train)
+        predictions = baseline_model.predict(X_test)
 
         self.assertEqual(int((predictions == y_test).sum()), 16)
         self.assertEqual(

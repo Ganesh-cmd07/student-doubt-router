@@ -4,8 +4,15 @@ import joblib
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 
 if __package__:
@@ -15,9 +22,25 @@ else:
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = PROJECT_ROOT / "dataset" / "student_questions.csv"
+TRAINING_DATA_PATH = PROJECT_ROOT / "dataset" / "training_questions.csv"
 MODEL_PATH = PROJECT_ROOT / "models" / "student_doubt_router.joblib"
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
+CV_FOLDS = 5
+LOGISTIC_REGULARIZATION_PARAMETER = (
+    "alpha" if "alpha" in LogisticRegression().get_params() else "C"
+)
+LOGISTIC_REGULARIZATION_VALUES = (
+    [2.0, 1.0, 0.5]
+    if LOGISTIC_REGULARIZATION_PARAMETER == "alpha"
+    else [0.5, 1.0, 2.0]
+)
+
+PARAM_GRID = {
+    "tfidf__ngram_range": [(1, 1), (1, 2), (1, 3)],
+    "tfidf__min_df": [1, 2],
+    f"classifier__{LOGISTIC_REGULARIZATION_PARAMETER}": LOGISTIC_REGULARIZATION_VALUES,
+}
 
 
 def validate_dataset(data: pd.DataFrame) -> pd.DataFrame:
@@ -52,6 +75,11 @@ def validate_dataset(data: pd.DataFrame) -> pd.DataFrame:
 
 def load_dataset(path: Path = DATA_PATH) -> pd.DataFrame:
     """Load and validate the labeled question dataset."""
+    return validate_dataset(pd.read_csv(path))
+
+
+def load_training_dataset(path: Path = TRAINING_DATA_PATH) -> pd.DataFrame:
+    """Load and validate the augmented training-only dataset."""
     return validate_dataset(pd.read_csv(path))
 
 
@@ -105,10 +133,26 @@ def save_pipeline(model: Pipeline, path: Path = MODEL_PATH) -> Path:
 
 
 def main() -> None:
-    data = load_dataset()
-    X_train, X_test, y_train, y_test = split_dataset(data)
-    model = build_pipeline()
-    model.fit(X_train, y_train)
+    original_data = load_dataset()
+    _, X_test, _, y_test = split_dataset(original_data)
+    training_data = load_training_dataset()
+    X_train = training_data["question"]
+    y_train = training_data["topic"]
+
+    heldout_questions = {question.casefold() for question in X_test}
+    training_questions = {question.casefold() for question in X_train}
+    if heldout_questions.intersection(training_questions):
+        raise ValueError("Training data overlaps the fixed held-out questions.")
+
+    search = GridSearchCV(
+        estimator=build_pipeline(),
+        param_grid=PARAM_GRID,
+        scoring="f1_macro",
+        cv=StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE),
+        refit=True,
+    )
+    search.fit(X_train, y_train)
+    model = search.best_estimator_
     y_pred = model.predict(X_test)
     results = pd.DataFrame(
         {
@@ -120,10 +164,22 @@ def main() -> None:
     incorrect = results[results["actual_topic"] != results["predicted_topic"]]
     model_path = save_pipeline(model)
 
-    print(f"Dataset rows: {len(data)}")
+    print(f"Original benchmark rows: {len(original_data)}")
+    print(f"Augmented training rows: {len(training_data)}")
+    print("Training labels:\n", y_train.value_counts().reindex(SUPPORTED_TOPICS))
     print(f"Training samples: {len(X_train)}")
     print(f"Testing samples: {len(X_test)}")
+    print(f"Best CV macro F1: {search.best_score_:.4f}")
+    print("Best parameters:", search.best_params_)
     print("Metrics:", evaluate_predictions(y_test, y_pred))
+    print(
+        "Classification report:\n",
+        classification_report(y_test, y_pred, labels=SUPPORTED_TOPICS, zero_division=0),
+    )
+    print(
+        "Confusion matrix (rows=actual, columns=predicted; labels="
+        f"{SUPPORTED_TOPICS}):\n{confusion_matrix(y_test, y_pred, labels=SUPPORTED_TOPICS)}"
+    )
     print(f"Misclassified samples: {len(incorrect)}")
     if incorrect.empty:
         print("No incorrect predictions on this held-out split.")

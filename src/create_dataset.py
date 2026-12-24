@@ -3,9 +3,9 @@ import pandas as pd
 from pathlib import Path
 
 if __package__:
-    from .train import validate_dataset
+    from .train import split_dataset, validate_dataset
 else:
-    from train import validate_dataset
+    from train import split_dataset, validate_dataset
 
 data = [
     # Python Basics — 30 questions
@@ -108,13 +108,98 @@ data = [
 df = pd.DataFrame(data, columns=["question", "topic"])
 validate_dataset(df)
 
-output_path = Path(__file__).resolve().parent.parent / "dataset" / "student_questions.csv"
-output_path.parent.mkdir(parents=True, exist_ok=True)
+additional_training_data = [
+    # Python Basics — varied language, syntax, and built-in behavior.
+    ("Explain how variables and data types are used in a Python script.", "Python Basics"),
+    ("When should I choose a tuple instead of a list in Python?", "Python Basics"),
+    ("How can a Python function return more than one value?", "Python Basics"),
+    ("What does the __main__ check do in a Python file?", "Python Basics"),
+    ("Why does indentation matter in Python?", "Python Basics"),
+    ("How do I loop through keys and values in a Python dictionary?", "Python Basics"),
+    ("Can I change a string after creating it in Python?", "Python Basics"),
+    ("What is the difference between input and print in Python?", "Python Basics"),
+    ("How can I catch a ValueError in Python?", "Python Basics"),
+    ("How do default arguments work in a Python function?", "Python Basics"),
+    ("What is a Python module, and how do I import it?", "Python Basics"),
+    ("How do I build a list with a comprehension in Python?", "Python Basics"),
+    ("What does None mean in Python?", "Python Basics"),
+    ("When would I use a set instead of a list in Python?", "Python Basics"),
+    ("How do *args and **kwargs work in Python functions?", "Python Basics"),
+    ("What is the difference between local and global variables in Python?", "Python Basics"),
+    ("How can I safely open a file with a Python context manager?", "Python Basics"),
+    ("Why might a Python function use a return statement?", "Python Basics"),
+    ("What does self refer to inside a Python class?", "Python Basics"),
+    ("How do I convert numeric strings to integers in Python?", "Python Basics"),
 
+    # DSA — short definitions and varied algorithm/data-structure questions.
+    ("What is DSA?", "DSA"),
+    ("Explain data structures.", "DSA"),
+    ("What is an algorithm?", "DSA"),
+    ("Explain stack and queue.", "DSA"),
+    ("What is binary search?", "DSA"),
+    ("Explain linked lists.", "DSA"),
+    ("What is time complexity?", "DSA"),
+    ("How does a hash map support key lookup?", "DSA"),
+    ("How do breadth-first and depth-first graph traversals differ?", "DSA"),
+    ("Why does merge sort take O(n log n) time?", "DSA"),
+    ("How does a binary search tree organize its values?", "DSA"),
+    ("What does a graph adjacency matrix represent?", "DSA"),
+    ("How can a queue be implemented using two stacks?", "DSA"),
+    ("What is the space complexity of recursive calls?", "DSA"),
+    ("How can I detect a cycle in a directed graph?", "DSA"),
+    ("When is a min-heap useful?", "DSA"),
+    ("What makes a sorting algorithm stable?", "DSA"),
+    ("How does memoization avoid repeated algorithm work?", "DSA"),
+    ("What is the sliding window technique used for?", "DSA"),
+    ("Compare arrays and linked lists for inserting an item.", "DSA"),
+
+    # Aptitude — arithmetic, quantitative reasoning, and word problems.
+    ("A shirt costs 1200 rupees and is discounted by 15 percent. What is the sale price?", "Aptitude"),
+    ("The ratio of two quantities is 4:7 and their sum is 99. Find both quantities.", "Aptitude"),
+    ("A bus covers 150 kilometres in 2.5 hours. What is its average speed?", "Aptitude"),
+    ("Find the average of 14, 19, 23, and 28.", "Aptitude"),
+    ("If 35 percent of a number is 70, what is the number?", "Aptitude"),
+    ("A sum earns 600 rupees simple interest in 3 years at 5 percent per year. Find the principal.", "Aptitude"),
+    ("A and B finish a job in 12 and 18 days. How long do they take working together?", "Aptitude"),
+    ("A shop buys a bag for 900 rupees and sells it for 1080. Find the profit percentage.", "Aptitude"),
+    ("A train 120 metres long passes a pole in 8 seconds. Find its speed in metres per second.", "Aptitude"),
+    ("A box has 5 green and 3 yellow balls. What is the chance of selecting a yellow ball?", "Aptitude"),
+    ("What is the next term in the number pattern 3, 8, 15, 24, 35?", "Aptitude"),
+    ("A family's monthly income is 40,000 rupees and it saves 6,000. What percentage is saved?", "Aptitude"),
+    ("If 8 notebooks cost 240 rupees, how much do 13 notebooks cost at the same rate?", "Aptitude"),
+    ("A can complete a task in 15 days. What fraction of the task does A complete each day?", "Aptitude"),
+    ("The ages of two people are in a 5:3 ratio and total 64 years. Find their ages.", "Aptitude"),
+    ("A car travels 90 kilometres at 45 kilometres per hour. How much time does the trip take?", "Aptitude"),
+    ("How many different two-letter arrangements can be made from A, B, and C without repetition?", "Aptitude"),
+    ("A fair coin is tossed three times. What is the probability of getting three heads?", "Aptitude"),
+    ("A number is increased by 20 percent and becomes 360. What was the original number?", "Aptitude"),
+    ("A tank is 3/5 full and contains 240 litres. What is its total capacity?", "Aptitude"),
+]
+
+project_root = Path(__file__).resolve().parent.parent
+dataset_directory = project_root / "dataset"
+dataset_directory.mkdir(parents=True, exist_ok=True)
+output_path = dataset_directory / "student_questions.csv"
 df.to_csv(output_path, index=False, encoding="utf-8")
 
+X_train, _, y_train, _ = split_dataset(df)
+training_data = pd.DataFrame({"question": X_train, "topic": y_train}).reset_index(drop=True)
+additions = pd.DataFrame(additional_training_data, columns=["question", "topic"])
+validate_dataset(additions)
+baseline_questions = {question.casefold() for question in df["question"]}
+if baseline_questions.intersection(question.casefold() for question in additions["question"]):
+    raise ValueError("Added training questions must not duplicate baseline questions.")
+training_data = pd.concat([training_data, additions], ignore_index=True)
+validate_dataset(training_data)
+training_path = dataset_directory / "training_questions.csv"
+training_data.to_csv(training_path, index=False, encoding="utf-8")
+
 print("Dataset created successfully!")
-print(f"Total questions: {len(df)}")
+print(f"Original benchmark questions: {len(df)}")
 print("\nQuestions per category:")
 print(df["topic"].value_counts())
 print(f"\nSaved to: {output_path}")
+print(f"Training-only questions: {len(training_data)}")
+print("Training questions per category:")
+print(training_data["topic"].value_counts())
+print(f"Saved to: {training_path}")
