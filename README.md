@@ -47,6 +47,12 @@ The dataset is a small, manually authored teaching example, not a representative
 sample of real student traffic. The generator validates the schema, labels,
 blank questions, and duplicate questions before writing the CSV.
 
+`dataset/supplementary_error_analysis.csv` is a separate, balanced set of 30
+additional questions (10 per topic). Its labels were assigned from each
+question's primary learning objective before evaluating the model. The questions
+are authored test prompts, not collected student submissions, and are not used
+to train or tune the classifier.
+
 ## Machine-learning workflow
 
 1. Load and validate the `question` and `topic` columns.
@@ -137,9 +143,42 @@ the only mistakes in this 18-question test set.
    Python Basics. This short acronym-heavy question has little descriptive
    context for the TF-IDF model to use.
 
-These are the two errors observed in the executed held-out evaluation. No third
-incorrect example exists in this run, so none is reported or invented. The
-dataset was not expanded just to increase the error count.
+These are the two errors in the original held-out evaluation. The original
+dataset, split, model artifact, and metrics remain unchanged.
+
+### Supplementary error analysis
+
+The supplementary questions were evaluated **separately** against the existing
+saved pipeline. No model fitting, tuning, or artifact saving is performed by
+this evaluation. These results do not replace or combine with the original
+held-out metrics.
+
+| Metric | Supplementary result |
+| --- | ---: |
+| Questions | 30 (10 per topic) |
+| Correct | 27 |
+| Incorrect | 3 |
+| Accuracy | 90.00% |
+
+Confusion matrix order for both axes: **Python Basics, DSA, Aptitude**.
+
+| Actual / Predicted | Python Basics | DSA | Aptitude |
+| --- | ---: | ---: | ---: |
+| Python Basics | 9 | 1 | 0 |
+| DSA | 0 | 8 | 2 |
+| Aptitude | 0 | 0 | 10 |
+
+The three actual supplementary errors are:
+
+| Question | Actual topic | Predicted topic | Likely explanation |
+| --- | --- | --- | --- |
+| How can I split a sentence into words and store them in a list? | Python Basics | DSA | The only nonzero TF-IDF feature was `list`; its learned Logistic Regression weight is higher for DSA than Python Basics. The prompt contains no other recognized Python-specific feature. |
+| Given a stream of scores how can I maintain the top five values efficiently? | DSA | Aptitude | The fitted vectorizer produced an all-zero feature vector because the prompt's terms were absent from its vocabulary or removed as stop words. The prediction is driven by learned intercepts rather than the algorithmic intent. |
+| How do I find the first position of a value in a sorted collection? | DSA | Aptitude | This prompt also produced an all-zero TF-IDF vector, so the classifier could not use its sorting/search meaning and selected the intercept-favored class. |
+
+The supplementary prompts are independently labeled for this evaluation but
+were authored for the assignment; they are not a second-annotator study or
+evidence from real student traffic.
 
 ## Project structure
 
@@ -150,7 +189,8 @@ student-doubt-router/
 ├── README.md
 ├── requirements.txt
 ├── dataset/
-│   └── student_questions.csv
+│   ├── student_questions.csv
+│   └── supplementary_error_analysis.csv
 ├── models/
 │   └── student_doubt_router.joblib
 ├── notebooks/
@@ -158,6 +198,7 @@ student-doubt-router/
 ├── src/
 │   ├── create_dataset.py
 │   ├── predict.py
+│   ├── supplementary_evaluation.py
 │   ├── topics.py
 │   └── train.py
 └── tests/
@@ -168,6 +209,8 @@ student-doubt-router/
 
 - Ninety short, manually authored examples are not enough to establish
   production performance; the held-out set has only six questions per class.
+- The supplementary set is small and author-created; it should not be treated
+  as a representative real-world test set.
 - Questions that combine topics or use unseen terminology may be routed
   incorrectly. There is no out-of-scope/uncertainty response.
 - A single split gives a limited estimate of generalization. A larger,

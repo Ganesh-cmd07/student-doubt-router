@@ -3,11 +3,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import joblib
 import pandas as pd
+from sklearn.metrics import confusion_matrix
 from sklearn.pipeline import Pipeline
 
 import src.predict as predictor
-from src.train import load_dataset, split_dataset, validate_dataset
+from src.supplementary_evaluation import (
+    evaluate_supplementary_questions,
+    load_supplementary_dataset,
+)
+from src.train import MODEL_PATH, load_dataset, split_dataset, validate_dataset
 from src.topics import SUPPORTED_TOPICS
 
 
@@ -78,6 +84,70 @@ class PredictionTests(unittest.TestCase):
         model = predictor._load_model()
         self.assertIsInstance(model, Pipeline)
         self.assertEqual(set(model.classes_), set(SUPPORTED_TOPICS))
+
+
+class SupplementaryEvaluationTests(unittest.TestCase):
+    def test_supplementary_questions_are_balanced_and_disjoint(self):
+        supplementary = load_supplementary_dataset()
+        original = load_dataset()
+        self.assertEqual(len(supplementary), 30)
+        self.assertEqual(
+            supplementary["topic"].value_counts().to_dict(),
+            {topic: 10 for topic in SUPPORTED_TOPICS},
+        )
+        original_questions = {
+            question.strip().casefold() for question in original["question"]
+        }
+        supplementary_questions = {
+            question.strip().casefold() for question in supplementary["question"]
+        }
+        self.assertFalse(original_questions.intersection(supplementary_questions))
+
+    def test_evaluation_matches_saved_model_without_fitting(self):
+        supplementary = load_supplementary_dataset()
+        saved_model = joblib.load(MODEL_PATH)
+        expected_predictions = saved_model.predict(supplementary["question"])
+
+        with patch.object(
+            Pipeline,
+            "fit",
+            side_effect=AssertionError("Supplementary evaluation must not fit a model."),
+        ), patch(
+            "src.supplementary_evaluation.joblib.dump",
+            side_effect=AssertionError("Supplementary evaluation must not save a model."),
+        ):
+            results = evaluate_supplementary_questions()
+
+        self.assertEqual(len(results), len(supplementary))
+        self.assertEqual(
+            results["predicted_topic"].tolist(),
+            expected_predictions.tolist(),
+        )
+        self.assertEqual(
+            results["is_correct"].tolist(),
+            (results["actual_topic"] == results["predicted_topic"]).tolist(),
+        )
+
+    def test_original_heldout_evaluation_remains_unchanged(self):
+        original = load_dataset()
+        _, X_test, _, y_test = split_dataset(original)
+        saved_model = joblib.load(MODEL_PATH)
+        predictions = saved_model.predict(X_test)
+
+        self.assertEqual(int((predictions == y_test).sum()), 16)
+        self.assertEqual(
+            confusion_matrix(y_test, predictions, labels=SUPPORTED_TOPICS).tolist(),
+            [[5, 1, 0], [1, 5, 0], [0, 0, 6]],
+        )
+
+    def test_loader_rejects_questions_already_in_original_data(self):
+        supplementary = load_supplementary_dataset()
+        supplementary.loc[0, "question"] = load_dataset().loc[0, "question"]
+        with TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "overlapping.csv"
+            supplementary.to_csv(path, index=False)
+            with self.assertRaisesRegex(ValueError, "overlap the original dataset"):
+                load_supplementary_dataset(path)
 
 
 if __name__ == "__main__":

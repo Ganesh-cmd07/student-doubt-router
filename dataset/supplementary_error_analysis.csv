@@ -1,0 +1,31 @@
+question,topic
+Why does appending through a second variable also change my original Python list?,Python Basics
+How can I insert an f-string variable into a message?,Python Basics
+What happens to __init__ when I instantiate a Python class?,Python Basics
+How do I loop over both keys and values from a dictionary?,Python Basics
+Why does Python stop running the try block after an exception?,Python Basics
+How can I split a sentence into words and store them in a list?,Python Basics
+When should I use a Python set rather than a list?,Python Basics
+What does enumerate provide when iterating over a Python list?,Python Basics
+How can I read a large text file one line at a time?,Python Basics
+What is the difference between an argument and a parameter in a function?,Python Basics
+Given a stream of scores how can I maintain the top five values efficiently?,DSA
+Which method finds the shortest path in an unweighted graph?,DSA
+How can I visit tree nodes level by level?,DSA
+What structure lets me retrieve the smallest waiting priority repeatedly?,DSA
+How can a stack help verify that opening and closing brackets match?,DSA
+How do I find the first position of a value in a sorted collection?,DSA
+What is a dynamic programming recurrence for the longest increasing subsequence?,DSA
+Why is appending to a dynamic array amortized constant time?,DSA
+How do I merge two sorted linked sequences into one sorted list?,DSA
+How can depth first traversal count connected components in a graph?,DSA
+A jacket marked at 800 rupees is discounted by 15 percent. What is the sale price?,Aptitude
+A 120 metre train clears a signal post in 8 seconds. What is its speed in kilometres per hour?,Aptitude
+Six machines produce 180 parts in five hours. How many parts do four machines make in three hours?,Aptitude
+After a 20 percent discount a bag costs 960 rupees. What was its marked price?,Aptitude
+The average of five scores is 18. What sixth score raises the average to 20?,Aptitude
+A box has four white three black and five red counters. What is the chance of selecting a non-red counter?,Aptitude
+A sum earns simple interest equal to its principal in eight years. What is the annual interest rate?,Aptitude
+Two taps fill a pool in six and nine hours respectively. How long do they take working together?,Aptitude
+Two fair dice are rolled. What is the probability that their sum is seven?,Aptitude
+A cyclist rides 60 kilometres at 30 kilometres per hour and then 60 kilometres at 60 kilometres per hour. What is the average speed?,Aptitude
