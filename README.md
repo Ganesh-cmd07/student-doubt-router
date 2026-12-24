@@ -177,10 +177,18 @@ student-doubt-router/
   calibrate confidence and abstention, and evaluate on a separate real-world
   test set.
 
-## GitHub readiness
+## GitHub repository
 
-The root `.gitignore` excludes the local virtual environment, Python caches,
-Jupyter checkpoints, and workspace-specific modernization hook files that
-contain a machine-local path. This workspace is not currently a Git
-repository, so no repository remotes or tracked-file status were available to
-verify. No GitHub repository was initialized, changed, or published.
+This project is maintained in a Git repository and published on GitHub.
+
+- **Repository:** https://github.com/Ganesh-cmd07/student-doubt-router
+- **Default branch:** `main`
+- **Version control:** Git
+- **Project files:** Source code, dataset, trained model, notebook, tests, and documentation are included.
+
+The `.gitignore` file excludes the local virtual environment, Python caches, Jupyter checkpoints, and workspace-specific modernization hook files.
+
+To clone the repository:
+
+    git clone https://github.com/Ganesh-cmd07/student-doubt-router.git
+    cd student-doubt-router
