@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+/.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Workspace-specific modernization hooks can contain machine-local paths.
+/.github/modernize/.runtime/agent-hooks/
+
+# Test and editor artifacts
+.pytest_cache/
+.coverage
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
