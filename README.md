@@ -22,6 +22,7 @@ answering system.
   confusion matrix.
 - Inspect only the predictions actually made incorrectly on the held-out set.
 - Save and load the complete fitted pipeline with Joblib.
+- Provide an interactive Streamlit interface for classifying student questions.
 
 ## Technology
 
@@ -30,6 +31,7 @@ answering system.
 - scikit-learn (TF-IDF and Logistic Regression)
 - Matplotlib
 - Joblib
+- Streamlit
 - Jupyter Notebook
 
 ## Dataset
@@ -95,6 +97,9 @@ python -m src.train
 # Run the three standalone example predictions
 python -m src.predict
 
+# Start the interactive web app
+streamlit run streamlit_app.py
+
 # Run the focused automated checks
 python -m unittest discover -s tests -v
 
@@ -108,6 +113,18 @@ jupyter notebook notebooks/train_classifier.ipynb
 The routing interface is `route(question) -> topic` in `src/predict.py`. It
 raises `TypeError` for non-string input, `ValueError` for blank text, and a
 helpful `FileNotFoundError` if the model has not yet been trained.
+
+## Streamlit application
+
+The root `streamlit_app.py` calls the same `route(question)` function as the
+standalone module. It highlights the predicted topic and does not generate an
+answer. The model path is resolved relative to the project, so deployment does
+not depend on a Windows-specific path.
+
+To deploy on Streamlit Community Cloud, select this repository, the `main`
+branch, and `streamlit_app.py` as the app entry point. Cloud installs the
+dependencies from `requirements.txt`; keep the tracked model artifact at
+`models/student_doubt_router.joblib`.
 
 ## Evaluation results
 
