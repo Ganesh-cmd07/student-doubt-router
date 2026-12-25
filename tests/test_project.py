@@ -9,6 +9,14 @@ from sklearn.metrics import confusion_matrix
 from sklearn.pipeline import Pipeline
 
 import src.predict as predictor
+from src.out_of_scope_evaluation import (
+    EVALUATION_PATH,
+    VALIDATION_PATH,
+    load_labeled_questions,
+    rejection_rates,
+    select_thresholds,
+    predict_rows,
+)
 from src.supplementary_evaluation import (
     evaluate_supplementary_questions,
     load_supplementary_dataset,
@@ -21,7 +29,7 @@ from src.train import (
     split_dataset,
     validate_dataset,
 )
-from src.topics import SUPPORTED_TOPICS
+from src.topics import OUT_OF_SCOPE, SUPPORTED_TOPICS
 
 
 class DatasetValidationTests(unittest.TestCase):
@@ -121,6 +129,51 @@ class PredictionTests(unittest.TestCase):
             with self.subTest(question=question):
                 self.assertEqual(predictor.route(question), "DSA")
 
+    def test_route_rejects_unrelated_and_ambiguous_questions(self):
+        questions = (
+            "How do I make sourdough starter from flour and water?",
+            "What is the capital city of Portugal?",
+            "How do I add an element to a list?",
+        )
+        for question in questions:
+            with self.subTest(question=question):
+                self.assertEqual(predictor.route(question), OUT_OF_SCOPE)
+
+    def test_probability_thresholds_accept_exact_boundary_and_reject_below(self):
+        self.assertEqual(
+            predictor._classify_probabilities(
+                [0.35, 0.30, 0.25], SUPPORTED_TOPICS
+            ),
+            "Python Basics",
+        )
+        self.assertEqual(
+            predictor._classify_probabilities(
+                [0.349, 0.326, 0.325],
+                SUPPORTED_TOPICS,
+                min_confidence=0.35,
+                min_margin=0.05,
+            ),
+            OUT_OF_SCOPE,
+        )
+        self.assertEqual(
+            predictor._classify_probabilities(
+                [0.50, 0.25, 0.25],
+                SUPPORTED_TOPICS,
+                min_confidence=0.5,
+                min_margin=0.25,
+            ),
+            "Python Basics",
+        )
+        self.assertEqual(
+            predictor._classify_probabilities(
+                [0.50, 0.251, 0.249],
+                SUPPORTED_TOPICS,
+                min_confidence=0.5,
+                min_margin=0.25,
+            ),
+            OUT_OF_SCOPE,
+        )
+
     def test_route_rejects_non_string_and_blank_input(self):
         with self.assertRaisesRegex(TypeError, "must be a string"):
             predictor.route(None)
@@ -204,6 +257,42 @@ class SupplementaryEvaluationTests(unittest.TestCase):
             supplementary.to_csv(path, index=False)
             with self.assertRaisesRegex(ValueError, "overlap the original dataset"):
                 load_supplementary_dataset(path)
+
+
+class OutOfScopeEvaluationTests(unittest.TestCase):
+    def test_validation_and_final_evaluation_are_separate_and_labeled(self):
+        validation = load_labeled_questions(VALIDATION_PATH)
+        evaluation = load_labeled_questions(EVALUATION_PATH)
+        validation_questions = set(validation["question"].str.casefold())
+        evaluation_questions = set(evaluation["question"].str.casefold())
+
+        self.assertFalse(validation_questions.intersection(evaluation_questions))
+        existing_questions = set()
+        for existing in (
+            load_dataset(),
+            load_training_dataset(),
+            load_supplementary_dataset(),
+        ):
+            existing_questions.update(existing["question"].str.strip().str.casefold())
+        self.assertFalse(validation_questions.intersection(existing_questions))
+        self.assertFalse(evaluation_questions.intersection(existing_questions))
+        self.assertIn(OUT_OF_SCOPE, set(evaluation["topic"]))
+        self.assertTrue(set(SUPPORTED_TOPICS).issubset(set(evaluation["topic"])))
+
+    def test_selected_thresholds_meet_validation_target_and_report_separate_rates(self):
+        validation = load_labeled_questions(VALIDATION_PATH)
+        evaluation = load_labeled_questions(EVALUATION_PATH)
+        thresholds = select_thresholds(validation)
+
+        self.assertEqual(thresholds, (predictor.MIN_CONFIDENCE, predictor.MIN_MARGIN))
+        validation_rates = rejection_rates(
+            validation, predict_rows(validation, *thresholds)
+        )
+        evaluation_rates = rejection_rates(
+            evaluation, predict_rows(evaluation, *thresholds)
+        )
+        self.assertGreaterEqual(validation_rates[0], 0.95)
+        self.assertEqual(evaluation_rates, (1.0, 0.8))
 
 
 if __name__ == "__main__":

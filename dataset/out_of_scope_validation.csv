@@ -1,0 +1,36 @@
+question,topic
+How do I define a Python dictionary comprehension?,Python Basics
+What does the pass keyword do inside a Python function?,Python Basics
+How can I handle a file using a with statement in Python?,Python Basics
+Why does a Python function return None when there is no return statement?,Python Basics
+How do I catch a ValueError with try and except in Python?,Python Basics
+What is the worst-case complexity of heap sort?,DSA
+How does a queue differ from a stack in data structures?,DSA
+When should I use depth-first search on a graph?,DSA
+What is the time complexity of searching a balanced binary tree?,DSA
+How does a hash table handle collisions?,DSA
+A fair die is rolled twice; what is the probability of two sixes?,Aptitude
+"If 20 percent of a number is 18, what is the number?",Aptitude
+How long will a vehicle take to travel 150 kilometers at 50 kilometers per hour?,Aptitude
+"What is the average of 12, 18, and 24?",Aptitude
+A shop gives a 15 percent discount on an item priced at 200; what is the sale price?,Aptitude
+How do I make sourdough starter from flour and water?,Out of Scope
+What is the capital city of Portugal?,Out of Scope
+Which instrument family does the violin belong to?,Out of Scope
+How does photosynthesis help a plant grow?,Out of Scope
+What are the basic rules of badminton doubles?,Out of Scope
+Who wrote the novel Pride and Prejudice?,Out of Scope
+How should I prepare a suitcase for a week-long trip?,Out of Scope
+What causes ocean tides to rise and fall?,Out of Scope
+How do I choose the right size bicycle helmet?,Out of Scope
+What is the difference between a mammal and a reptile?,Out of Scope
+How can I improve the lighting in a small living room?,Out of Scope
+Why do leaves change color in autumn?,Out of Scope
+What documents are needed to renew a passport?,Out of Scope
+How do I care for a young tomato plant in a pot?,Out of Scope
+What are the main events in the Apollo 11 mission?,Out of Scope
+How can I reduce salt in a soup that is already cooked?,Out of Scope
+What is the difference between a comet and an asteroid?,Out of Scope
+How do I write a polite thank-you note after an interview?,Out of Scope
+Why do some birds migrate during winter?,Out of Scope
+What protective equipment is used in rock climbing?,Out of Scope

@@ -23,6 +23,7 @@ answering system.
 - Inspect only the predictions actually made incorrectly on the held-out set.
 - Save and load the complete fitted pipeline with Joblib.
 - Provide an interactive Streamlit interface for classifying student questions.
+- Reject low-confidence or ambiguous questions as **Out of Scope**.
 
 ## Technology
 
@@ -88,6 +89,31 @@ expresses this as `alpha=2.0`). Five-fold training-only macro F1 was 95.44%.
 The fitted vectorizer is inside the serialized pipeline. Therefore, prediction
 uses the same learned vocabulary and transformations as training.
 
+## Out-of-scope question rejection
+
+`route(question)` still returns a supported topic, but now returns **Out of
+Scope** when the saved classifier's highest class probability is below `0.35`
+or its margin over the second-highest class is below `0.05`. The classifier and
+training data are unchanged.
+
+Thresholds were selected only on `dataset/out_of_scope_validation.csv`: among
+candidate thresholds with at least 95% in-scope acceptance, the chosen pair
+maximized out-of-scope rejection. The disjoint
+`dataset/out_of_scope_evaluation.csv` was held aside for the final measurement.
+Run `python -m src.out_of_scope_evaluation` to repeat selection and evaluation.
+
+On this small, authored evaluation set, in-scope acceptance was 15/15 (100%)
+and out-of-scope rejection was 20/25 (80%). Validation acceptance was 15/15
+(100%), with 15/20 (75%) out-of-scope questions rejected. Acceptance means
+the router did not reject an in-scope item; it does not mean the selected
+topic was correct.
+These results do not establish reliable detection for arbitrary questions.
+Classifier probabilities are not calibrated guarantees: an unrelated question
+may resemble training language and be accepted, while a valid but unfamiliar or
+ambiguous in-scope question may be rejected. Expand the independently labeled
+sets with representative real-world examples before relying on the rejection
+rates operationally.
+
 ## Installation
 
 From the project root in PowerShell:
@@ -130,8 +156,9 @@ jupyter notebook notebooks/train_classifier.ipynb
 ```
 
 The routing interface is `route(question) -> topic` in `src/predict.py`. It
-raises `TypeError` for non-string input, `ValueError` for blank text, and a
-helpful `FileNotFoundError` if the model has not yet been trained.
+returns a supported topic or `Out of Scope`, raises `TypeError` for non-string
+input, `ValueError` for blank text, and a helpful `FileNotFoundError` if the
+model is unavailable.
 
 ## Streamlit application
 
